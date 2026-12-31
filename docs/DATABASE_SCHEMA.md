@@ -106,6 +106,29 @@
 - 一个 GameName 可关联多条 GameNameUsage，记录不同地区的普及程度、使用时期和证据。
 - 例如“格斗三人组”作为 zh-CN alias，可通过 GameNameUsage 记录其在中国大陆（CN）的 community 使用情况；普及程度应根据多项证据评估，不能仅凭单条来源自动认定为 widespread。
 
+### 3.2.2 `series`、`series_name` 与 `series_name_usage`
+
+`series` 表示独立的游戏系列实体：`id uuid PK`、`canonical_id varchar(120) UNIQUE`、`status varchar(20) NOT NULL`、`merged_into_id uuid NULL FK series`、`row_version integer NOT NULL DEFAULT 1`、时间字段。系列合并应保留源 ID 和历史记录，不物理删除。
+
+`series_name` 的字段与 `game_name` 对齐：`id uuid PK`、`series_id uuid FK series`、`language_code varchar(20) FK language`、`script_code varchar(12) NULL`、`origin_region_id uuid NULL FK region`、`name text NOT NULL`、`normalized_name text NOT NULL`、`name_type varchar(30) NOT NULL`、`is_preferred boolean NOT NULL DEFAULT false`、`verification_status varchar(24) NOT NULL`、`source_id uuid NULL FK data_source`、`evidence_url text NULL`、时间字段。
+
+- `name_type`、`verification_status`、`origin_region_id` 和证据语义与 `game_name` 相同。
+- 中文标准名称按 Series + script_code 唯一：每个系列的 Hans、Hant 各最多一个标准名称；地区语言标签不同不能绕过该约束。非中文首选名称按 Series + language_code + script_code 唯一。
+- 除系列中文标准名称以外的中文译名均作为系列中文别名，可有多条；地区官方译名保留 `regional_official` 性质、来源地区和证据。
+- 系列名称与单款游戏名称属于不同实体；即使文本相同，也分别保存。不同系列之间允许出现相同名称，不建立全局名称唯一约束。
+
+`series_name_usage` 与 `game_name_usage` 字段语义一致：`id uuid PK`、`series_name_id uuid FK series_name`、`region_id uuid NULL FK region`、`usage_type varchar(24) NOT NULL`、`prevalence varchar(24) NOT NULL`、`valid_from date NULL`、`valid_to date NULL`、`usage_note text NULL`、`source_id uuid NULL FK data_source`、`evidence_url text NULL`、`verification_status varchar(24) NOT NULL`、时间字段。地区、使用时期、普及程度和证据独立记录，不因同名别名在多地区使用而重复创建 SeriesName。
+
+### 3.2.3 `game_series`
+
+Game 与 Series 使用显式关联表，避免在 Game 上设置单一 `series_id`：`id uuid PK`、`game_id uuid FK game`、`series_id uuid FK series`、`membership_type varchar(24) NOT NULL`、`sort_order integer NULL`、`notes text NULL`、`source_id uuid NULL FK data_source`、`verification_status varchar(24) NOT NULL`、时间字段。
+
+`membership_type` 可包括 mainline、spin_off、crossover、related、other。唯一约束建议为 `(game_id, series_id, membership_type)`。关联关系需有证据；一个 Game 可按实际情况关联多个 Series。系列成员关系不等同于游戏之间的续作/前传关系。
+
+### 3.2.4 中文默认展示优先级
+
+默认中文名称选择遵循 Hans（简体）优先于 Hant（繁体）：先选择对应实体的简体标准名称；不存在时再回退到繁体标准名称。适用于 Game 和 Series 的列表、详情标题和搜索结果默认展示。此规则不改变简繁各自独立的标准名称、唯一约束、名称性质或证据，也不删除繁体名称；用户明确选择繁体显示时应尊重其选择。该优先级不影响英文、日文等其他语言名称。
+
 ### 3.3 `game_description`
 
 多语言简介独立存储：`id uuid PK`、`game_id uuid FK`、`language_code varchar(20) FK`、`description text`、`source_id uuid NULL FK`、`verification_status varchar(24)`、`row_version integer`、时间字段。
@@ -263,10 +286,10 @@ usage_status 至少区分 pending_review、allowed、restricted、prohibited、u
 
 ## 8. 关键索引与约束清单
 
-1. 所有外键建立索引，特别是 GameName、GameRelease、ROMRecord、CompatibilityMapping 的反向查询。
-2. `game_name(normalized_name)`、`rom_name(normalized_name)` 建立适合大小写/规范化查询的索引；可评估 PostgreSQL trigram。
-3. `game_name_usage(game_name_id, region_id)` 建立索引；按地区筛选别名时使用该关联表。
-4. 中文标准名称按 Game + 文字体系唯一（Hans、Hant 各最多一个）；非中文首选名称按 Game + 语言 + 文字体系唯一。
+1. 所有外键建立索引，特别是 GameName、SeriesName、GameSeries、GameRelease、ROMRecord、CompatibilityMapping 的反向查询。
+2. `game_name(normalized_name)`、`series_name(normalized_name)`、`rom_name(normalized_name)` 建立适合大小写/规范化查询的索引；可评估 PostgreSQL trigram。
+3. `game_name_usage(game_name_id, region_id)`、`series_name_usage(series_name_id, region_id)` 建立索引；按地区筛选别名时使用对应关联表。
+4. 中文标准名称按 Game/Series + 文字体系唯一（Hans、Hant 各最多一个）；非中文首选名称按 Game/Series + 语言 + 文字体系唯一。
 5. 每个 ROMRecord 最多一个 GCDB 首选规范名称。
 6. `arcade_rom_set(dat_definition_id, short_name)` 唯一。
 7. Parent Set 不得指向自身，且必须属于相同 DAT 定义。
@@ -288,7 +311,7 @@ usage_status 至少区分 pending_review、allowed、restricted、prohibited、u
 ## 10. 首期实施顺序
 
 1. 字典：Platform、Region、Language、Genre、Company。
-2. 游戏：Game、GameName、GameNameUsage、GameDescription、GameRelease、公司/类型关系。
+2. 游戏与系列：Game、GameName、GameNameUsage、Series、SeriesName、SeriesNameUsage、GameSeries、GameDescription、GameRelease、公司/类型关系。
 3. 来源：DataSource、SourceAssertion。
 4. 社区：EditSuggestion、EditRevision、字段级权限和审核。
 5. ROM：ROMRecord、ROMName、ROMHash。
