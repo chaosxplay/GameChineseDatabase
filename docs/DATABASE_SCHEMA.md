@@ -92,7 +92,7 @@
 - 除中文标准名称以外的所有中文译名统一作为中文别名，一个游戏可以有多个中文别名，不限制同一语言、文字体系或地区。中文别名均参与站内搜索和详情页名称展示，但默认列表及详情页标题展示标准名称。
 - 不同地区存在不同官方中文译名时，选定一个作为 GCDB 默认标准名称；其他地区官方译名仍作为中文别名保存，并通过 `name_type=regional_official`、`origin_region_id`、来源及证据保留其官方性质和地区信息。
 - 因此，中文别名的角色与名称的来源/性质是两个维度：某个名称可以是“中文别名”，同时具有官方地区译名、民间译名或历史译名等来源性质。别名不会自动取代标准名称。
-- 同一 Game、语言、文字体系、名称角色和规范化名称应防止重复。名称在不同地区的实际使用范围通过 GameNameUsage 记录，不为每个地区重复创建相同名称。
+- 同一 Game、语言/文字体系下，相同 `normalized_name` 只保留一条 `game_name` 记录，不因 `name_type`、`is_preferred`、来源或地区不同而重复创建；同一名称在不同地区的使用情况通过 GameNameUsage 记录，多个独立来源证据通过 SourceAssertion 记录。
 - 中文标准名称使用部分唯一索引按 `(game_id, script_code)` 限制：每个 Game 的 Hans 和 Hant 各最多一个标准名称，不因 `zh-CN`、`zh-TW` 等地区语言标签不同而重复设置；同一文字体系下其他地区的官方译名作为 `regional_official` 中文别名保存。非中文名称仍按 `(game_id, language_code, script_code)` 限制首选名称。
 - `normalized_name` 只用于搜索，不得覆盖原始 `name`。
 
@@ -115,6 +115,7 @@
 - `name_type`、`verification_status`、`origin_region_id` 和证据语义与 `game_name` 相同。
 - 中文标准名称按 Series + script_code 唯一：每个系列的 Hans、Hant 各最多一个标准名称；地区语言标签不同不能绕过该约束。非中文首选名称按 Series + language_code + script_code 唯一。
 - 除系列中文标准名称以外的中文译名均作为系列中文别名，可有多条；地区官方译名保留 `regional_official` 性质、来源地区和证据。
+- 同一 Series、同一语言/文字体系下，相同 `normalized_name` 只保留一条 `series_name` 记录，不因 `name_type`、`is_preferred`、来源或地区不同而重复创建；多地区使用由 SeriesNameUsage 表达，多来源证据由 SourceAssertion 表达。
 - 系列名称与单款游戏名称属于不同实体；即使文本相同，也分别保存。不同系列之间允许出现相同名称，不建立全局名称唯一约束。
 
 `series_name_usage` 与 `game_name_usage` 字段语义一致：`id uuid PK`、`series_name_id uuid FK series_name`、`region_id uuid NULL FK region`、`usage_type varchar(24) NOT NULL`、`prevalence varchar(24) NOT NULL`、`valid_from date NULL`、`valid_to date NULL`、`usage_note text NULL`、`source_id uuid NULL FK data_source`、`evidence_url text NULL`、`verification_status varchar(24) NOT NULL`、时间字段。地区、使用时期、普及程度和证据独立记录，不因同名别名在多地区使用而重复创建 SeriesName。
@@ -244,7 +245,7 @@ usage_status 至少区分 pending_review、allowed、restricted、prohibited、u
 
 通用字段级证据：`id uuid PK`、`entity_type varchar(40)`、`entity_id uuid`、`field_name varchar(80)`、`asserted_value jsonb`、`source_id uuid FK data_source`、`source_record_id varchar(200) NULL`、`source_url text NULL`、`source_version varchar(120) NULL`、`retrieved_at timestamptz NULL`、`verification_status varchar(24)`、`notes text NULL`。
 
-由于该表使用多态目标，数据库无法对 entity_id 建立普通外键；应用层必须验证目标存在，并在删除/合并时同步维护。对核心关系或高频查询字段，应优先使用明确外键表而非全部依赖 JSONB。
+由于该表使用多态目标，数据库无法对 entity_id 建立普通外键；应用层必须验证目标存在，并在删除/合并时同步维护。名称类目标至少应支持 game_name、series_name、game_name_usage、series_name_usage。一个 GameName 或 SeriesName 可以关联多条 SourceAssertion，以保存多个独立来源对同一名称或其属性的证据；不得为了增加来源而复制名称实体。对核心关系或高频查询字段，应优先使用明确外键表而非全部依赖 JSONB。
 
 ### 6.3 `game_media`
 
@@ -287,7 +288,7 @@ usage_status 至少区分 pending_review、allowed、restricted、prohibited、u
 ## 8. 关键索引与约束清单
 
 1. 所有外键建立索引，特别是 GameName、SeriesName、GameSeries、GameRelease、ROMRecord、CompatibilityMapping 的反向查询。
-2. `game_name(normalized_name)`、`series_name(normalized_name)`、`rom_name(normalized_name)` 建立适合大小写/规范化查询的索引；可评估 PostgreSQL trigram。
+2. `game_name(normalized_name)`、`series_name(normalized_name)`、`rom_name(normalized_name)` 建立适合大小写/规范化查询的索引；可评估 PostgreSQL trigram。GameName/SeriesName 的实体内名称去重约束不得包含 `name_type` 或来源字段。
 3. `game_name_usage(game_name_id, region_id)`、`series_name_usage(series_name_id, region_id)` 建立索引；按地区筛选别名时使用对应关联表。
 4. 中文标准名称按 Game/Series + 文字体系唯一（Hans、Hant 各最多一个）；非中文首选名称按 Game/Series + 语言 + 文字体系唯一。
 5. 每个 ROMRecord 最多一个 GCDB 首选规范名称。
