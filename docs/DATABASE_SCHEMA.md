@@ -74,7 +74,6 @@
 | 字段 | 类型 | 约束/说明 |
 |---|---|---|
 | id | uuid | PK |
-| summary | text | 可空；需明确语言时应改由多语言简介表承载 |
 | status | varchar(20) | active、merged、hidden 等受控状态 |
 | merged_into_id | uuid | NULL，FK game.id；仅 status=merged 时使用 |
 | row_version | integer | NOT NULL DEFAULT 1，并发编辑版本 |
@@ -104,7 +103,15 @@
 
 发行日期未知时允许为空；年份与日期冲突时应进入资料校验。发行版本的唯一性不能只依赖标题，需结合 Game、平台、地区、版本/产品编号和人工判断。
 
-### 3.5 公司与类型关系
+### 3.5 游戏关系、公司与类型关系
+
+游戏之间的续作、前传、重制、复刻、移植、合集收录等关系使用独立关系表，不通过标题或简介中的自由文本表达：
+
+- `game_relation(id uuid PK, source_game_id uuid FK game, target_game_id uuid FK game, relation_type varchar(30), notes text NULL, source_id uuid NULL FK data_source, verification_status varchar(24), created_at timestamptz, updated_at timestamptz)`
+- source_game_id 与 target_game_id 不得相同；同一方向的同类关系不得重复。对称关系（如合集收录）应由应用层统一方向或明确使用双向关系规则。
+- 关系类型至少预留 sequel、prequel、remake、remaster、port、compilation、spin_off、related。
+
+公司与类型关系：
 
 - `game_company(game_id FK, company_id FK, role varchar(20), credited_name varchar(200) NULL, source_id uuid NULL FK, PRIMARY KEY(game_id, company_id, role))`
 - `game_release_company(game_release_id FK, company_id FK, role varchar(20), credited_name varchar(200) NULL, source_id uuid NULL FK, PRIMARY KEY(game_release_id, company_id, role))`
@@ -226,7 +233,13 @@ usage_status 至少区分 pending_review、allowed、restricted、prohibited、u
 
 多态 target 同样需要应用层验证；涉及 Game 合并或拆分时，应记录关系变更和完整前后快照，不能只记一个字段值。
 
-### 7.3 并发与审计
+### 7.3 讨论与管理审计
+
+- `contribution_comment(id uuid PK, suggestion_id uuid FK edit_suggestion, author_id, body text, created_at timestamptz, updated_at timestamptz)`：保存纠错建议下的讨论。评论不能直接修改正式资料；删除或隐藏评论需保留管理审计。
+- `audit_log(id uuid PK, actor_id NULL, action varchar(80), target_type varchar(40), target_id uuid NULL, before_data jsonb NULL, after_data jsonb NULL, reason text NULL, ip_hash varchar(128) NULL, created_at timestamptz)`：记录角色变更、审核、冻结、合并/拆分、媒体下架等管理动作。避免记录密码、令牌或不必要的个人敏感信息。
+- audit_log 应限制普通用户读取和修改；保留期限由安全、隐私和运营政策确定。
+
+### 7.4 并发与审计
 
 - 关键可编辑实体使用 `row_version integer` 做乐观锁。
 - 更新时以旧 row_version 为条件；更新成功后递增。
@@ -244,7 +257,7 @@ usage_status 至少区分 pending_review、allowed、restricted、prohibited、u
 7. 兼容映射的普通 ROM 与街机 Set 目标恰好一个非空。
 8. GameMedia 至少关联 Game 或 GameRelease；二者同时存在时必须归属一致。
 9. 日期、年份、Hash 格式、状态枚举和必填证据按字段规则校验。
-10. 对高频搜索字段建立组合索引前，先用实际查询和数据量验证，不提前过度索引。
+10. GameRelation 禁止自关联，并对 source_game_id、target_game_id 建立索引。\n11. ContributionComment 按 suggestion_id、created_at 建立索引；AuditLog 按 target_type、target_id、created_at 及 actor_id 建立索引。\n12. 对高频搜索字段建立组合索引前，先用实际查询和数据量验证，不提前过度索引。
 
 ## 9. 删除、合并与保留策略
 
