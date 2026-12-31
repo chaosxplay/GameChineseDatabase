@@ -32,14 +32,23 @@ Game 表示游戏本体，不绑定单一平台。多语言名称放入 GameName
 
 - game_id
 - language_code（如 zh-CN、zh-TW、en、ja）
-- script_code（可空，如 Hans、Hant）\n- origin_region_id（可空，表示名称来源/原始市场，不限制实际使用地区）
+- script_code（可空，如 Hans、Hant）
+- origin_region_id（可空，表示名称来源/原始市场，不限制实际使用地区）
 - name、normalized_name
 - name_type
 - is_preferred
 - verification_status
 - source_id、evidence_url
 
-名称类型至少区分 official、regional_official、community、alias、historical、transliteration、fan_translation。简体中文和繁体中文独立维护；同一种语言/文字体系下也允许多个名称并存。例如“怒之铁拳”可作为 zh-CN 首选名称，“格斗三人组”作为 zh-CN 的大陆常见别名。别名保留在正式 GameName 数据中，参与搜索，但不自动成为首选名称。\n\nGameNameUsage 单独记录名称的实际使用范围：地区、使用类型、普及程度、使用时期、备注及来源证据。一个名称可在多个地区使用，不必重复创建名称记录。普及程度可分 widespread、common、limited、uncertain，必须有可追溯证据；不能凭单条来源自动判定为广泛通用。默认首选名称按 Game + language_code + script_code 唯一；地区化首选展示策略如有需要再单独设计。
+名称管理区分“名称角色”和“名称来源/性质”：
+
+- 对中文名称，is_preferred=true 的唯一记录是 GCDB 中文标准名称；同一 Game + language_code + script_code 最多一个。标准名称优先采用有可靠证据的官方中文译名；没有官方中文译名时，再依据项目命名规则和可核验资料确定。
+- 除中文标准名称以外的所有中文译名统一作为中文别名保存。一个游戏可以有多个中文别名，同一语言、文字体系或地区下也不限制数量。别名不因其本身是其他地区的官方译名而升级为 GCDB 标准名称。
+- 如果不同地区存在不同的官方中文译名，选定一个作为 GCDB 默认标准名称；其他地区官方译名仍作为中文别名保存，并保留其官方性质、来源地区和证据。
+- name_type 记录名称的来源/性质，例如 official、regional_official、community、historical、transliteration、fan_translation；它不决定中文名称是否为 GCDB 标准名称。中文名称的标准/别名角色由 is_preferred 表达。
+- 简体中文和繁体中文分别维护标准名称；中文别名均参与站内搜索和详情页名称展示，但默认列表及详情页标题展示标准名称。
+
+GameNameUsage 单独记录名称的实际使用范围：地区、使用类型、普及程度、使用时期、备注及来源证据。一个别名可在多个地区使用，不必重复创建名称记录。普及程度可分 widespread、common、limited、uncertain，必须有可追溯证据；不能凭单条来源自动判定为广泛通用。
 
 多语言简介独立放在 GameDescription，避免将不同语言的简介混在 Game 单一字段中。
 
