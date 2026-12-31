@@ -39,6 +39,7 @@ Game 表示游戏本体，不绑定单一平台。多语言名称放入 GameName
 - origin_region_id（可空，表示名称来源/原始市场，不限制实际使用地区）
 - name、normalized_name
 - name_type
+- inherited_from_series_name_id（可空；若名称依据系列官方中文名称继承，关联对应 SeriesName）
 - is_preferred
 - verification_status
 - source_id、evidence_url
@@ -48,11 +49,14 @@ Game 表示游戏本体，不绑定单一平台。多语言名称放入 GameName
 - 对中文名称，is_preferred=true 的唯一记录是 GCDB 中文标准名称；同一 Game 的每种中文文字体系（script_code）最多一个标准名称，不因 zh-CN、zh-TW 等地区语言标签不同而重复设置；同一文字体系下其他地区的官方译名作为 regional_official 中文别名保存。标准名称优先采用有可靠证据的官方中文译名；没有官方中文译名时，再依据项目命名规则和可核验资料确定。
 - 除中文标准名称以外的所有中文译名统一作为中文别名保存。一个游戏可以有多个中文别名，同一语言、文字体系或地区下也不限制数量。别名不因其本身是其他地区的官方译名而升级为 GCDB 标准名称。
 - 如果不同地区存在不同的官方中文译名，选定一个作为 GCDB 默认标准名称；其他地区官方译名仍作为中文别名保存，并保留其官方性质、来源地区和证据。
-- name_type 记录名称的来源/性质，例如 official、regional_official、community、historical、transliteration、fan_translation；它不决定中文名称是否为 GCDB 标准名称。中文名称的标准/别名角色由 is_preferred 表达。
+- name_type 记录名称的来源/性质，例如 official、regional_official、community、historical、transliteration、fan_translation、series_inherited；它不决定中文名称是否为 GCDB 标准名称。中文名称的标准/别名角色由 is_preferred 表达。series_inherited 表示该 GameName 的标准名称依据所属系列的官方中文名称向前继承，不表示该单作发行时已有官方中文译名。
+- 系列官方译名继承规则：当 Game 没有可核实的该文字体系官方中文译名，而其明确所属的 Series 已有可靠证据支持的官方中文标准名称时，可以将系列名称作为该 Game 中文标准名称的命名基础。若单作有独立副标题或作品专属名称，应保留该部分，不得把所有成员作品统一改成系列名称本身。继承记录通过 inherited_from_series_name_id 指向作为依据的 SeriesName，并保留相应证据。
+- 继承只适用于明确的系列归属；一个 Game 关联多个 Series 时，必须由编辑者确认采用哪个系列作为命名依据，不得自动选择。分支系列应优先使用其自身 SeriesName，不得一律从主系列继承。
+- 如果后来发现该 Game 自身存在可靠的官方中文译名，应优先采用单作官方译名；原继承名称如仍有实际使用价值，可保留为中文别名。系列名称发生变化时，不得静默批量覆盖成员 GameName，必须逐项评估并保留修订记录。
 - 同一 Game、同一语言/文字体系下，相同 normalized_name 只保留一条名称实体，不因来源性质、地区或证据不同而重复创建；不同地区的使用情况放入 GameNameUsage，多个独立来源放入 SourceAssertion。
 - 简体中文和繁体中文分别维护标准名称；中文别名均参与站内搜索和详情页名称展示，但默认列表及详情页标题展示标准名称。
 
-GameNameUsage 单独记录名称的实际使用范围：地区、使用类型、普及程度、使用时期、备注及来源证据。一个别名可在多个地区使用，不必重复创建名称记录。普及程度可分 widespread、common、limited、uncertain，必须有可追溯证据；不能凭单条来源自动判定为广泛通用。
+GameNameUsage 单独记录名称的实际使用范围：地区、使用类型、普及程度、使用时期、备注及来源证据。系列名称继承是 GCDB 的命名依据，不应伪装成单作在发行时的官方名称；继承证据应同时能追溯到系列名称及 GameSeries 归属。一个别名可在多个地区使用，不必重复创建名称记录。普及程度可分 widespread、common、limited、uncertain，必须有可追溯证据；不能凭单条来源自动判定为广泛通用。
 
 ### Series 与系列名称
 
