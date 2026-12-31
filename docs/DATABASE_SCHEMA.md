@@ -85,13 +85,15 @@
 
 字段：`id uuid PK`、`game_id uuid FK game`、`language_code varchar(20) FK language`、`script_code varchar(12) NULL`、`origin_region_id uuid NULL FK region`、`name text NOT NULL`、`normalized_name text NOT NULL`、`name_type varchar(30) NOT NULL`、`is_preferred boolean NOT NULL DEFAULT false`、`verification_status varchar(24) NOT NULL`、`source_id uuid NULL FK data_source`、`evidence_url text NULL`、时间字段。
 
-- `name_type`：official、regional_official、community、alias、historical、transliteration、fan_translation。
+- `name_type` 记录名称的来源/性质：official、regional_official、community、historical、transliteration、fan_translation 等；它不决定名称是否为 GCDB 标准名称。
 - `verification_status`：unverified、source_declared、verified、rejected。
 - `origin_region_id` 表示名称来源地区或原始适用市场，不代表该名称只能在该地区使用。
-- 同一 Game 可以有多个相同语言和文字体系的名称。例如“怒之铁拳”作为 zh-CN 首选名称，同时保留“格斗三人组”这一大陆常见别名。别名不是另一种语言，也不能因已有首选名称而被丢弃。
-- alias 或 community 名称通常不设为首选名称；它们参与站内搜索和详情页名称展示，但不会自动替换首选名称。
-- 同一 Game、语言、文字体系、名称类型和规范化名称应防止重复。名称在不同地区的使用范围通过 GameNameUsage 记录，不为每个地区重复创建相同名称。
-- 使用部分唯一索引保证每个 Game + language_code + script_code 最多一个默认首选名称；地区化首选展示如有需要，另行设计。
+- 对中文名称，`is_preferred=true` 表示 GCDB 中文标准名称；每个 Game + language_code + script_code 最多一个。标准名称优先采用有可靠证据的官方中文译名；没有官方中文译名时，再依据项目命名规则和可核验资料确定。
+- 除中文标准名称以外的所有中文译名统一作为中文别名，一个游戏可以有多个中文别名，不限制同一语言、文字体系或地区。中文别名均参与站内搜索和详情页名称展示，但默认列表及详情页标题展示标准名称。
+- 不同地区存在不同官方中文译名时，选定一个作为 GCDB 默认标准名称；其他地区官方译名仍作为中文别名保存，并通过 `name_type=regional_official`、`origin_region_id`、来源及证据保留其官方性质和地区信息。
+- 因此，中文别名的角色与名称的来源/性质是两个维度：某个名称可以是“中文别名”，同时具有官方地区译名、民间译名或历史译名等来源性质。别名不会自动取代标准名称。
+- 同一 Game、语言、文字体系、名称角色和规范化名称应防止重复。名称在不同地区的实际使用范围通过 GameNameUsage 记录，不为每个地区重复创建相同名称。
+- 使用部分唯一索引保证每个 Game + language_code + script_code 最多一个默认标准名称。
 - `normalized_name` 只用于搜索，不得覆盖原始 `name`。
 
 ### 3.2.1 `game_name_usage`
