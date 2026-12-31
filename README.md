@@ -29,6 +29,7 @@ GCDB 的资料仅用于本项目网站自身的检索查询，不对外开放数
 - [项目定位与产品规划](docs/PRODUCT.md)
 - [系统架构](docs/ARCHITECTURE.md)
 - [数据模型](docs/DATA_MODEL.md)
+- [PostgreSQL 数据库结构（草案）](docs/DATABASE_SCHEMA.md)
 - [数据来源](docs/DATA_SOURCES.md)
 - [数据授权](docs/DATA_LICENSES.md)
 - [社区贡献规则](docs/CONTRIBUTION_RULES.md)
