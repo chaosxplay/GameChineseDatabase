@@ -257,7 +257,9 @@ usage_status 至少区分 pending_review、allowed、restricted、prohibited、u
 7. 兼容映射的普通 ROM 与街机 Set 目标恰好一个非空。
 8. GameMedia 至少关联 Game 或 GameRelease；二者同时存在时必须归属一致。
 9. 日期、年份、Hash 格式、状态枚举和必填证据按字段规则校验。
-10. GameRelation 禁止自关联，并对 source_game_id、target_game_id 建立索引。\n11. ContributionComment 按 suggestion_id、created_at 建立索引；AuditLog 按 target_type、target_id、created_at 及 actor_id 建立索引。\n12. 对高频搜索字段建立组合索引前，先用实际查询和数据量验证，不提前过度索引。
+10. GameRelation 禁止自关联，并对 source_game_id、target_game_id 建立索引。
+11. ContributionComment 按 suggestion_id、created_at 建立索引；AuditLog 按 target_type、target_id、created_at 及 actor_id 建立索引。
+12. 对高频搜索字段建立组合索引前，先用实际查询和数据量验证，不提前过度索引。
 
 ## 9. 删除、合并与保留策略
 
