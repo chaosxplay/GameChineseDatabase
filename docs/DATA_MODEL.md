@@ -32,7 +32,7 @@ Game 表示游戏本体，不绑定单一平台。多语言名称放入 GameName
 
 - game_id
 - language_code（如 zh-CN、zh-TW、en、ja）
-- region_id（可空）
+- script_code（可空，如 Hans、Hant）\n- origin_region_id（可空，表示名称来源/原始市场，不限制实际使用地区）
 - name、normalized_name
 - name_type
 - is_preferred
