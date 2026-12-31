@@ -272,7 +272,7 @@ usage_status 至少区分 pending_review、allowed、restricted、prohibited、u
 ## 10. 首期实施顺序
 
 1. 字典：Platform、Region、Language、Genre、Company。
-2. 游戏：Game、GameName、GameDescription、GameRelease、公司/类型关系。
+2. 游戏：Game、GameName、GameNameUsage、GameDescription、GameRelease、公司/类型关系。
 3. 来源：DataSource、SourceAssertion。
 4. 社区：EditSuggestion、EditRevision、字段级权限和审核。
 5. ROM：ROMRecord、ROMName、ROMHash。
