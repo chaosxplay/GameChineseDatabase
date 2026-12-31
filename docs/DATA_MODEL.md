@@ -49,6 +49,7 @@ Game 表示游戏本体，不绑定单一平台。多语言名称放入 GameName
 - 除中文标准名称以外的所有中文译名统一作为中文别名保存。一个游戏可以有多个中文别名，同一语言、文字体系或地区下也不限制数量。别名不因其本身是其他地区的官方译名而升级为 GCDB 标准名称。
 - 如果不同地区存在不同的官方中文译名，选定一个作为 GCDB 默认标准名称；其他地区官方译名仍作为中文别名保存，并保留其官方性质、来源地区和证据。
 - name_type 记录名称的来源/性质，例如 official、regional_official、community、historical、transliteration、fan_translation；它不决定中文名称是否为 GCDB 标准名称。中文名称的标准/别名角色由 is_preferred 表达。
+- 同一 Game、同一语言/文字体系下，相同 normalized_name 只保留一条名称实体，不因来源性质、地区或证据不同而重复创建；不同地区的使用情况放入 GameNameUsage，多个独立来源放入 SourceAssertion。
 - 简体中文和繁体中文分别维护标准名称；中文别名均参与站内搜索和详情页名称展示，但默认列表及详情页标题展示标准名称。
 
 GameNameUsage 单独记录名称的实际使用范围：地区、使用类型、普及程度、使用时期、备注及来源证据。一个别名可在多个地区使用，不必重复创建名称记录。普及程度可分 widespread、common、limited、uncertain，必须有可追溯证据；不能凭单条来源自动判定为广泛通用。
@@ -62,7 +63,7 @@ Series 表示游戏系列本身，与 Game（单款游戏）是不同实体。�
 - name、normalized_name、name_type、is_preferred
 - verification_status，以及来源/证据关联
 
-SeriesNameUsage 记录系列名称在不同地区、社群、媒体和历史时期的实际使用范围，字段语义与 GameNameUsage 对齐。系列标准名称、别名和地区官方名称遵循与 GameName 相同的规则，包括每种中文文字体系最多一个标准名称。
+SeriesNameUsage 记录系列名称在不同地区、社群、媒体和历史时期的实际使用范围，字段语义与 GameNameUsage 对齐。系列标准名称、别名和地区官方名称遵循与 GameName 相同的规则，包括每种中文文字体系最多一个标准名称。同一 Series、同一语言/文字体系下，相同 normalized_name 只保留一条 SeriesName，不因 name_type、地区或证据不同而重复创建；多个来源证据由 SourceAssertion 承接。
 
 GameSeries 负责关联 Game 与 Series，并可记录成员关系类型、系列内排序、备注和证据。系列名称不得复制到每款成员游戏；具体作品独有的译名也不得自动提升为系列名称。相同文字可以分别作为 SeriesName 和 GameName 存在，因为它们指向不同层级的实体。相同中文名称也可以属于不同 Series，不设置全局名称唯一约束。
 
@@ -131,7 +132,7 @@ GARIS 不强制街机 ROM 使用 GRNS 普通 ROM 命名规则。
 
 ## 9. 来源与字段证据
 
-DataSource 记录来源名称、地址、条款/许可证、许可状态和署名要求。SourceAssertion 保存字段级来源值、来源记录 ID、URL、版本、获取时间和核验状态。
+DataSource 记录来源名称、地址、条款/许可证、许可状态和署名要求。SourceAssertion 保存字段级来源值、来源记录 ID、URL、版本、获取时间和核验状态，可分别关联 GameName、SeriesName、GameNameUsage、SeriesNameUsage 等名称及使用事实。同一名称实体可以有多个 SourceAssertion；GameName/SeriesName 上的 source_id、evidence_url 仅作为主要来源快捷引用，不限制其证据数量。
 
 来源原始值与 GCDB 当前正式展示值分开保存。多个来源发生冲突时保留各自证据，经过规则校验或人工确认后再确定展示值。
 
