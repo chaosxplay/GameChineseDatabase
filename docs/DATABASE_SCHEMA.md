@@ -262,17 +262,18 @@ usage_status 至少区分 pending_review、allowed、restricted、prohibited、u
 ## 8. 关键索引与约束清单
 
 1. 所有外键建立索引，特别是 GameName、GameRelease、ROMRecord、CompatibilityMapping 的反向查询。
-2. `game_name(normalized_name)`、`rom_name(normalized_name)` 建立适合大小写/规范化查询的索引；可评估 PostgreSQL trigram。\n3. `game_name_usage(game_name_id, region_id)` 建立索引；按地区筛选别名时使用该关联表。
+2. `game_name(normalized_name)`、`rom_name(normalized_name)` 建立适合大小写/规范化查询的索引；可评估 PostgreSQL trigram。
+3. `game_name_usage(game_name_id, region_id)` 建立索引；按地区筛选别名时使用该关联表。
 4. 每个 Game + 语言 + 文字体系最多一个默认首选名称。
-4. 每个 ROMRecord 最多一个 GCDB 首选规范名称。
-5. `arcade_rom_set(dat_definition_id, short_name)` 唯一。
-6. Parent Set 不得指向自身，且必须属于相同 DAT 定义。
-7. 兼容映射的普通 ROM 与街机 Set 目标恰好一个非空。
-8. GameMedia 至少关联 Game 或 GameRelease；二者同时存在时必须归属一致。
-9. 日期、年份、Hash 格式、状态枚举和必填证据按字段规则校验。
-10. GameRelation 禁止自关联，并对 source_game_id、target_game_id 建立索引。
-11. ContributionComment 按 suggestion_id、created_at 建立索引；AuditLog 按 target_type、target_id、created_at 及 actor_id 建立索引。
-12. 对高频搜索字段建立组合索引前，先用实际查询和数据量验证，不提前过度索引。
+5. 每个 ROMRecord 最多一个 GCDB 首选规范名称。
+6. `arcade_rom_set(dat_definition_id, short_name)` 唯一。
+7. Parent Set 不得指向自身，且必须属于相同 DAT 定义。
+8. 兼容映射的普通 ROM 与街机 Set 目标恰好一个非空。
+9. GameMedia 至少关联 Game 或 GameRelease；二者同时存在时必须归属一致。
+10. 日期、年份、Hash 格式、状态枚举和必填证据按字段规则校验。
+11. GameRelation 禁止自关联，并对 source_game_id、target_game_id 建立索引。
+12. ContributionComment 按 suggestion_id、created_at 建立索引；AuditLog 按 target_type、target_id、created_at 及 actor_id 建立索引。
+13. 对高频搜索字段建立组合索引前，先用实际查询和数据量验证，不提前过度索引。
 
 ## 9. 删除、合并与保留策略
 
