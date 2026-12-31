@@ -1,0 +1,280 @@
+# GCDB PostgreSQL 数据库结构（初稿）
+
+- 文档状态：Draft 0.1，供实现前评审
+- 适用范围：GCDB 网站自身的游戏资料、ROM 识别元数据、兼容映射和社区维护
+- 不包含：ROM 文件存储/分发、公共 API、第三方数据服务或 GMM 刮削功能
+
+本文定义逻辑表、字段类型建议、关系和关键约束。它是数据库设计基线，不是已执行的数据库迁移；正式建表前仍需结合 Django Model、真实样本和 GRNS/GARIS 评审结果校验。
+
+## 1. 全局约定
+
+### 1.1 主键与时间
+
+- 业务实体主键统一使用 UUID（PostgreSQL `uuid`），由应用层或数据库生成。
+- 不使用游戏标题、第三方 ID、ROM 文件名或 Hash 作为主键。
+- 时间统一使用 `timestamptz`，以 UTC 存储。
+- 业务表至少包含 `created_at`、`updated_at`；需要保留历史的资料不得通过覆盖更新来代替修订记录。
+- 主要资料表使用 `is_active` 或明确状态字段管理停用；谨慎物理删除被其他资料引用的记录。
+
+### 1.2 字符与枚举
+
+- 名称、标题、备注使用 `text`；短代码使用有长度限制的 `varchar`。
+- 语言代码采用 BCP 47 风格，例如 `zh-CN`、`zh-TW`、`en`、`ja`。
+- 地区代码采用独立受控字典，不将语言代码和地区代码混用。
+- 状态字段优先使用受控字典或 `varchar + CHECK`，便于将来扩展；不要把频繁调整的业务枚举硬编码为难以迁移的数据库 ENUM。
+
+### 1.3 数据来源与正式资料
+
+- 原始来源值、来源证据与网站当前展示值分开保存。
+- 导入或整理数据先进入暂存/候选流程，经匹配、冲突检查和必要的人工确认后才进入正式资料。
+- 人工确认值不得被普通导入任务静默覆盖。
+- 来源许可和展示权利必须单独核验；数据库内部保存不等于获得公开展示或再分发授权。
+
+## 2. 字典与账号
+
+### 2.1 `platform`
+
+| 字段 | 类型 | 约束/说明 |
+|---|---|---|
+| id | uuid | PK |
+| code | varchar(50) | NOT NULL, UNIQUE，稳定代码，如 `fc`、`sfc` |
+| name | varchar(120) | NOT NULL |
+| manufacturer_name | varchar(160) | 可空 |
+| category | varchar(40) | console、handheld、computer、arcade、other |
+| release_start_year / release_end_year | smallint | 可空，仅作参考 |
+| is_active | boolean | NOT NULL DEFAULT true |
+| sort_order | integer | NOT NULL DEFAULT 0 |
+
+平台代码一经使用不随显示语言改变。平台改名只更新展示字段，不改变关联 ID。
+
+### 2.2 `region`、`language`、`genre`
+
+- `region(id uuid PK, code varchar(30) UNIQUE, name varchar(100), is_active boolean)`
+- `language(code varchar(20) PK, english_name varchar(100), native_name varchar(100), is_active boolean)`
+- `genre(id uuid PK, code varchar(50) UNIQUE, name varchar(100), parent_id uuid NULL FK genre.id, is_active boolean)`
+
+地区、语言、类型均使用字典关联；不要在正式资料中以任意自由文本替代已存在的标准值。
+
+### 2.3 `company`
+
+`company(id uuid PK, name varchar(200) NOT NULL, normalized_name varchar(200), website_url text NULL, country_region_id uuid NULL FK region.id, is_active boolean, created_at timestamptz, updated_at timestamptz)`
+
+公司名称的历史别名如确有检索需要，可另建 `company_name`，不把开发商和发行商分别建成两套公司实体。
+
+### 2.4 账号与角色
+
+账号优先使用 Django 自带认证模型及权限系统。建议通过用户组/权限表达游客、注册用户、普通贡献者、可信贡献者、管理员和超级管理员，不另建与 Django 权限重复的认证体系。
+
+可增加 `user_profile(user_id PK/FK, display_name, contribution_level, created_at, updated_at)` 保存站点扩展资料。角色授予和撤销应保留操作者、时间及原因记录。
+
+## 3. 游戏资料
+
+### 3.1 `game`
+
+| 字段 | 类型 | 约束/说明 |
+|---|---|---|
+| id | uuid | PK |
+| summary | text | 可空；需明确语言时应改由多语言简介表承载 |
+| status | varchar(20) | active、merged、hidden 等受控状态 |
+| merged_into_id | uuid | NULL，FK game.id；仅 status=merged 时使用 |
+| row_version | integer | NOT NULL DEFAULT 1，并发编辑版本 |
+| created_at / updated_at | timestamptz | NOT NULL |
+
+游戏本体不绑定单一平台；同一游戏可有多个平台发行版本。被合并的 Game 不物理删除，保留原 ID 和指向目标 Game 的关系。
+
+### 3.2 `game_name`
+
+字段：`id uuid PK`、`game_id uuid FK game`、`language_code varchar(20) FK language`、`region_id uuid NULL FK region`、`name text NOT NULL`、`normalized_name text NOT NULL`、`name_type varchar(30) NOT NULL`、`is_preferred boolean NOT NULL DEFAULT false`、`verification_status varchar(24) NOT NULL`、`source_id uuid NULL FK data_source`、`evidence_url text NULL`、时间字段。
+
+- `name_type`：official、regional_official、community、alias、historical、transliteration、fan_translation。
+- `verification_status`：unverified、source_declared、verified、rejected。
+- 同一 Game、语言、地区、名称类型和规范化名称应防止重复。
+- 使用部分唯一索引保证每个 Game + language_code 最多一个首选名称；若产品决定按地区分别设置首选名称，则索引应改为 Game + language_code + region_id。
+- `normalized_name` 只用于搜索，不得覆盖原始 `name`。
+
+### 3.3 `game_description`
+
+多语言简介独立存储：`id uuid PK`、`game_id uuid FK`、`language_code varchar(20) FK`、`description text`、`source_id uuid NULL FK`、`verification_status varchar(24)`、`row_version integer`、时间字段。
+
+唯一约束：`(game_id, language_code)`。若未来需要地区版简介，再增加 region_id 并调整唯一约束。简介必须记录来源及版权/许可状态，不能因为是文本字段就忽略授权。
+
+### 3.4 `game_release`
+
+字段：`id uuid PK`、`game_id uuid FK`、`platform_id uuid FK`、`region_id uuid NULL FK`、`release_date date NULL`、`release_year smallint NULL`、`edition varchar(160) NULL`、`version varchar(100) NULL`、`release_title text NULL`、`catalog_number varchar(120) NULL`、`source_id uuid NULL FK`、`verification_status varchar(24)`、`row_version integer`、时间字段。
+
+发行日期未知时允许为空；年份与日期冲突时应进入资料校验。发行版本的唯一性不能只依赖标题，需结合 Game、平台、地区、版本/产品编号和人工判断。
+
+### 3.5 公司与类型关系
+
+- `game_company(game_id FK, company_id FK, role varchar(20), credited_name varchar(200) NULL, source_id uuid NULL FK, PRIMARY KEY(game_id, company_id, role))`
+- `game_release_company(game_release_id FK, company_id FK, role varchar(20), credited_name varchar(200) NULL, source_id uuid NULL FK, PRIMARY KEY(game_release_id, company_id, role))`
+- `game_genre(game_id FK, genre_id FK, source_id uuid NULL FK, PRIMARY KEY(game_id, genre_id))`
+
+`role` 至少区分 developer、publisher；如需发行版本级别署名，优先使用 `game_release_company`。
+
+## 4. ROM 识别资料
+
+### 4.1 `rom_record`
+
+ROMRecord 只代表可识别的发行内容或 ROM 项目，不代表文件本身，也不保存 ROM 二进制。
+
+字段：`id uuid PK`、`game_release_id uuid NULL FK game_release`、`platform_id uuid FK platform`、`rom_kind varchar(24) NOT NULL`、`region_id uuid NULL FK region`、`revision varchar(100) NULL`、`edition varchar(120) NULL`、`standard_code varchar(20) NULL`、`standard_version varchar(30) NULL`、`verification_status varchar(24)`、`notes text NULL`、时间字段。
+
+- `rom_kind`：cartridge、disc、multi_file、bios、other。
+- 普通卡带/光盘命名按 GRNS；街机 Set 由独立的 `arcade_rom_set` 表达，避免把街机命名空间塞进普通 ROM 记录。
+- `game_release_id` 可空，表示尚未确认归属；不得因匹配不确定而强行关联。
+
+### 4.2 `rom_name`
+
+字段：`id uuid PK`、`rom_record_id uuid FK rom_record`、`name text NOT NULL`、`normalized_name text NOT NULL`、`name_type varchar(24) NOT NULL`、`source_id uuid NULL FK data_source`、`source_version varchar(100) NULL`、`is_preferred boolean DEFAULT false`、`evidence_url text NULL`、时间字段。
+
+`name_type`：original、gcdb_standard、no_intro、redump、alias。街机 Set 名称使用独立表，不使用 mame_set/fbneo_set 值混存于此。
+
+每个 ROMRecord 最多一个首选 GCDB 规范名称；外部名称保留其来源命名空间和版本。
+
+### 4.3 `rom_hash`
+
+字段：`id uuid PK`、`rom_record_id uuid FK rom_record`、`algorithm varchar(16) NOT NULL`、`hash_value varchar(128) NOT NULL`、`scope varchar(40) NOT NULL`、`source_id uuid NULL FK data_source`、`source_version varchar(100) NULL`、`verification_status varchar(24) NOT NULL`、`verified_at timestamptz NULL`。
+
+- algorithm：crc32、md5、sha1、sha256 等。
+- scope 描述校验值适用对象，例如完整镜像、指定数据轨道或文件组件。
+- 唯一约束建议为 `(rom_record_id, algorithm, hash_value, scope)`。
+- Hash 不作为 Game、GameRelease 或 ROMRecord 主键，也不拼接到名称中。
+
+## 5. 街机识别与兼容映射
+
+### 5.1 `emulator`、`emulator_version` 与 `dat_definition`
+
+- `emulator(id uuid PK, code varchar(50) UNIQUE, name varchar(120), project_url text NULL)`
+- `emulator_version(id uuid PK, emulator_id uuid FK, version varchar(80), released_at date NULL, UNIQUE(emulator_id, version))`
+- `dat_definition(id uuid PK, emulator_version_id uuid FK, dat_name varchar(160), dat_version varchar(100) NULL, dat_date date NULL, source_url text NULL, checksum varchar(128) NULL, UNIQUE(emulator_version_id, dat_name, dat_version))`
+
+MAME、FBNeo 和其他项目分别建立 emulator 命名空间。DAT 的版本或日期未知时允许为空，但必须尽可能保留来源证据。
+
+### 5.2 `arcade_machine`
+
+街机机器/游戏条目：`id uuid PK`、`game_id uuid NULL FK game`、`platform_id uuid FK platform`、`machine_title text NULL`、`notes text NULL`、时间字段。
+
+一个 Game 可以关联多个机器条目；机器条目尚未确认对应 Game 时允许 game_id 为空。
+
+### 5.3 `arcade_rom_set`
+
+字段：`id uuid PK`、`dat_definition_id uuid FK dat_definition`、`short_name varchar(120) NOT NULL`、`arcade_machine_id uuid NULL FK arcade_machine`、`set_role varchar(24) NOT NULL`、`parent_set_id uuid NULL FK arcade_rom_set`、`description text NULL`、`verification_status varchar(24)`、时间字段。
+
+- `set_role`：standalone、parent、clone、bios、device、other。
+- 唯一约束：`(dat_definition_id, short_name)`。
+- Set 短名称逐字保存；同名短名称在不同 DAT/项目下是不同记录。
+- Parent/Clone 关系仅在同一 DAT 命名空间内建立；跨 DAT 的关系需要独立证据映射，不得直接复用外键。
+
+### 5.4 `arcade_set_dependency`
+
+字段：`id uuid PK`、`rom_set_id uuid FK arcade_rom_set`、`dependency_set_id uuid FK arcade_rom_set`、`dependency_type varchar(24)`、`requirement varchar(20)`、`source_id uuid NULL FK data_source`、`notes text NULL`。
+
+- dependency_type：bios、device、shared_rom、other。
+- requirement：required、optional、conditional、unknown。
+- 禁止自身依赖；同一关系不得重复。
+- 依赖必须在相同 DAT 命名空间内，除非另有显式跨来源映射模型。
+
+### 5.5 `compatibility_mapping`
+
+兼容映射可指向普通 ROMRecord 或街机 ROMSet，二者必须且只能指定一个目标：
+
+字段：`id uuid PK`、`rom_record_id uuid NULL FK rom_record`、`arcade_rom_set_id uuid NULL FK arcade_rom_set`、`emulator_version_id uuid FK emulator_version`、`dat_definition_id uuid NULL FK dat_definition`、`compatibility_status varchar(24) NOT NULL`、`version_scope varchar(160) NULL`、`evidence text NULL`、`source_id uuid NULL FK data_source`、`verified_at timestamptz NULL`、时间字段。
+
+- CHECK：rom_record_id 与 arcade_rom_set_id 必须恰好一个非空。
+- compatibility_status：confirmed、source_declared、deprecated、unknown、conflict。
+- 若目标是街机 ROMSet，dat_definition_id 应与该 Set 的 DAT 定义一致。
+- 映射必须绑定具体模拟器版本；不允许将某版本结论无条件推广到所有版本。
+- 同一目标、模拟器版本和 DAT 范围应有唯一约束，避免重复冲突记录。
+
+## 6. 来源、证据与媒体
+
+### 6.1 `data_source`
+
+字段：`id uuid PK`、`code varchar(60) UNIQUE`、`name varchar(160)`、`website_url text NULL`、`terms_url text NULL`、`license_name varchar(160) NULL`、`license_url text NULL`、`usage_status varchar(24)`、`attribution_required boolean`、`notes text NULL`、时间字段。
+
+usage_status 至少区分 pending_review、allowed、restricted、prohibited、unknown。来源许可发生变化时应保留历史，不仅覆盖当前字段。
+
+### 6.2 `source_assertion`
+
+通用字段级证据：`id uuid PK`、`entity_type varchar(40)`、`entity_id uuid`、`field_name varchar(80)`、`asserted_value jsonb`、`source_id uuid FK data_source`、`source_record_id varchar(200) NULL`、`source_url text NULL`、`source_version varchar(120) NULL`、`retrieved_at timestamptz NULL`、`verification_status varchar(24)`、`notes text NULL`。
+
+由于该表使用多态目标，数据库无法对 entity_id 建立普通外键；应用层必须验证目标存在，并在删除/合并时同步维护。对核心关系或高频查询字段，应优先使用明确外键表而非全部依赖 JSONB。
+
+### 6.3 `game_media`
+
+字段：`id uuid PK`、`game_id uuid NULL FK game`、`game_release_id uuid NULL FK game_release`、`media_type varchar(20) NOT NULL`、`storage_key text NOT NULL`、`source_id uuid NULL FK data_source`、`source_url text NULL`、`rights_status varchar(24) NOT NULL`、`credit text NULL`、`alt_text text NULL`、`is_visible boolean DEFAULT true`、时间字段。
+
+- media_type：cover、screenshot。
+- game_id 与 game_release_id 必须至少有一个；若二者同时存在，发行版本必须属于该 Game。
+- rights_status：owned、licensed、permitted、link_only、pending_review、restricted、removed。
+- 图片隐藏或下架时保留必要的权利处理记录；不得把图片文件本身提交进代码仓库。
+
+## 7. 社区贡献、审核与审计
+
+### 7.1 `edit_suggestion`
+
+字段：`id uuid PK`、`target_type varchar(40)`、`target_id uuid`、`field_name varchar(80)`、`current_value jsonb NULL`、`proposed_value jsonb`、`reason text`、`source_id uuid NULL FK data_source`、`evidence_url text NULL`、`submitted_by_id`、`status varchar(24)`、`reviewed_by_id NULL`、`reviewed_at timestamptz NULL`、`review_note text NULL`、`created_at timestamptz`、`updated_at timestamptz`。
+
+状态：pending、discussion、accepted、rejected、duplicate、 unverifiable。建议关联讨论记录和被采纳的 EditRevision。
+
+### 7.2 `edit_revision`
+
+每次正式修改一条记录：`id uuid PK`、`target_type varchar(40)`、`target_id uuid`、`field_name varchar(80)`、`old_value jsonb NULL`、`new_value jsonb NULL`、`changed_by_id`、`changed_at timestamptz`、`reason text`、`source_id uuid NULL FK data_source`、`suggestion_id uuid NULL FK edit_suggestion`、`reviewed_by_id NULL`、`review_note text NULL`、`revision_group uuid`。
+
+多字段事务可共享 revision_group。回滚必须生成新的反向修订，不删除或改写原修订。高风险操作（Game 合并/拆分、平台归属、发行版本重构、首选名称争议、标准版本、街机 Set/依赖/兼容范围）必须进入审核流程。
+
+多态 target 同样需要应用层验证；涉及 Game 合并或拆分时，应记录关系变更和完整前后快照，不能只记一个字段值。
+
+### 7.3 并发与审计
+
+- 关键可编辑实体使用 `row_version integer` 做乐观锁。
+- 更新时以旧 row_version 为条件；更新成功后递增。
+- 审核、角色授予、资料冻结、媒体下架等管理动作应另记不可由普通贡献者修改的审计日志。
+- 认证、授权、审核状态必须由服务端检查，不能信任前端传入的操作者或审核结果。
+
+## 8. 关键索引与约束清单
+
+1. 所有外键建立索引，特别是 GameName、GameRelease、ROMRecord、CompatibilityMapping 的反向查询。
+2. `game_name(normalized_name)`、`rom_name(normalized_name)` 建立适合大小写/规范化查询的索引；可评估 PostgreSQL trigram。
+3. 每个 Game + 语言最多一个首选名称（若按地区首选，则包含 region_id）。
+4. 每个 ROMRecord 最多一个 GCDB 首选规范名称。
+5. `arcade_rom_set(dat_definition_id, short_name)` 唯一。
+6. Parent Set 不得指向自身，且必须属于相同 DAT 定义。
+7. 兼容映射的普通 ROM 与街机 Set 目标恰好一个非空。
+8. GameMedia 至少关联 Game 或 GameRelease；二者同时存在时必须归属一致。
+9. 日期、年份、Hash 格式、状态枚举和必填证据按字段规则校验。
+10. 对高频搜索字段建立组合索引前，先用实际查询和数据量验证，不提前过度索引。
+
+## 9. 删除、合并与保留策略
+
+- Game、Platform、Company、ROMRecord、ROMSet 等被引用实体优先停用或标记状态，不直接级联删除。
+- Game 合并保留源 Game ID，设置 merged 状态和 merged_into_id，并记录所有名称、发行、媒体、ROM 和贡献历史的迁移关系。
+- Game 拆分创建新的 Game ID，明确每条发行及关联记录归属，并生成完整修订记录。
+- 资料纠错不等于删除历史；用户账号注销、个人信息删除和贡献历史保留之间的边界应由隐私政策明确。
+- 物理清理仅用于无引用的临时数据或依法必须删除的内容，并记录处理依据。
+
+## 10. 首期实施顺序
+
+1. 字典：Platform、Region、Language、Genre、Company。
+2. 游戏：Game、GameName、GameDescription、GameRelease、公司/类型关系。
+3. 来源：DataSource、SourceAssertion。
+4. 社区：EditSuggestion、EditRevision、字段级权限和审核。
+5. ROM：ROMRecord、ROMName、ROMHash。
+6. 街机：Emulator、EmulatorVersion、DatDefinition、ArcadeMachine、ArcadeRomSet、依赖关系。
+7. 兼容与媒体：CompatibilityMapping、GameMedia。
+8. 搜索索引、审计、性能和数据质量任务。
+
+建议先实现游戏资料与社区修订的最小闭环，再扩展 ROM/街机数据；但在模型设计上从一开始就保留稳定关联，不要事后把 ROM 文件名或 DAT 短名称当作主键。
+
+## 11. 正式迁移前必须验证
+
+- Game 与 GameRelease 的拆分/重制/合集/多平台案例。
+- 同一语言跨地区首选名称规则。
+- 多碟、多文件和补丁的 ROMRecord 粒度。
+- MAME、FBNeo 不同 DAT 版本下的 Set、Parent/Clone 和 BIOS/Device 依赖。
+- 同一兼容目标在不同模拟器版本下的并存记录。
+- 社区字段级权限、高风险审核、并发编辑和回滚。
+- 第三方文字与图片的授权、署名、隐藏和撤回流程。
+
+在上述验证完成前，本文件保持 Draft，不应直接视为不可变的正式 Schema。
