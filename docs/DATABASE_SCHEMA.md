@@ -93,7 +93,7 @@
 - 系列名称变更不得静默批量覆盖成员 GameName；应查询 `inherited_from_series_name_id` 找出受影响记录，逐项评估并生成修订历史。
 - `verification_status`：unverified、source_declared、verified、rejected。
 - `origin_region_id` 表示名称来源地区或原始适用市场，不代表该名称只能在该地区使用。
-- `inherited_from_series_name_id` 与 `name_assignment_method` 必须一致：`series_inherited` 时非空，否则为空；建议通过 CHECK 约束或应用层校验落实。该外键使用 RESTRICT，避免删除仍被 GameName 引用的系列名称。
+- `inherited_from_series_name_id` 与 `name_assignment_method` 必须一致：`series_inherited` 时非空，否则为空；建议通过 CHECK 约束或应用层校验落实。该外键使用 RESTRICT，避免删除仍被 GameName 引用的系列名称。 应用层还必须验证该 SeriesName 所属 Series 与该 Game 存在有效 GameSeries 关联；仅有 SeriesName 外键不足以证明该系列是此 Game 的合法继承来源。
 - 对中文名称，`is_preferred=true` 表示 GCDB 中文标准名称；每个 Game 的每种中文文字体系（script_code）最多一个，不因 zh-CN、zh-TW 等地区语言标签不同而重复设置；同一文字体系下其他地区的官方译名作为 regional_official 中文别名保存。标准名称优先采用有可靠证据的官方中文译名；没有官方中文译名时，再依据项目命名规则和可核验资料确定。
 - 除中文标准名称以外的所有中文译名统一作为中文别名，一个游戏可以有多个中文别名，不限制同一语言、文字体系或地区。中文别名均参与站内搜索和详情页名称展示，但默认列表及详情页标题展示标准名称。
 - 不同地区存在不同官方中文译名时，选定一个作为 GCDB 默认标准名称；其他地区官方译名仍作为中文别名保存，并通过 `name_type=regional_official`、`origin_region_id`、来源及证据保留其官方性质和地区信息。
