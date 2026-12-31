@@ -9,7 +9,7 @@
 
 核心实体分为六组：
 
-1. 游戏资料：Game、GameName、GameDescription、GameRelease。
+1. 游戏资料：Game、GameName、GameNameUsage、GameDescription、GameRelease。
 2. 分类和厂商：Platform、Region、Language、Genre、Company 及关联表。
 3. 普通 ROM 识别：ROMRecord、ROMName、ROMHash。
 4. 街机识别：Emulator、EmulatorVersion、DatDefinition、ArcadeMachine、ArcadeRomSet、ArcadeSetDependency。
@@ -39,7 +39,7 @@ Game 表示游戏本体，不绑定单一平台。多语言名称放入 GameName
 - verification_status
 - source_id、evidence_url
 
-名称类型至少区分 official、regional_official、community、alias、historical、transliteration、fan_translation。简体中文和繁体中文独立维护。每个 Game 在规定的语言/地区范围内最多有一个首选名称；首选名称是展示策略，不删除其他有效名称。
+名称类型至少区分 official、regional_official、community、alias、historical、transliteration、fan_translation。简体中文和繁体中文独立维护；同一种语言/文字体系下也允许多个名称并存。例如“怒之铁拳”可作为 zh-CN 首选名称，“格斗三人组”作为 zh-CN 的大陆常见别名。别名保留在正式 GameName 数据中，参与搜索，但不自动成为首选名称。\n\nGameNameUsage 单独记录名称的实际使用范围：地区、使用类型、普及程度、使用时期、备注及来源证据。一个名称可在多个地区使用，不必重复创建名称记录。普及程度可分 widespread、common、limited、uncertain，必须有可追溯证据；不能凭单条来源自动判定为广泛通用。默认首选名称按 Game + language_code + script_code 唯一；地区化首选展示策略如有需要再单独设计。
 
 多语言简介独立放在 GameDescription，避免将不同语言的简介混在 Game 单一字段中。
 
