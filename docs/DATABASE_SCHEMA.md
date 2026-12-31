@@ -83,16 +83,17 @@
 
 ### 3.2 `game_name`
 
-字段：`id uuid PK`、`game_id uuid FK game`、`language_code varchar(20) FK language`、`script_code varchar(12) NULL`、`origin_region_id uuid NULL FK region`、`name text NOT NULL`、`normalized_name text NOT NULL`、`name_type varchar(30) NOT NULL`、`inherited_from_series_name_id uuid NULL FK series_name`、`is_preferred boolean NOT NULL DEFAULT false`、`verification_status varchar(24) NOT NULL`、`source_id uuid NULL FK data_source`、`evidence_url text NULL`、时间字段。
+字段：`id uuid PK`、`game_id uuid FK game`、`language_code varchar(20) FK language`、`script_code varchar(12) NULL`、`origin_region_id uuid NULL FK region`、`name text NOT NULL`、`normalized_name text NOT NULL`、`name_type varchar(30) NOT NULL`、`name_assignment_method varchar(30) NOT NULL`、`inherited_from_series_name_id uuid NULL FK series_name`、`is_preferred boolean NOT NULL DEFAULT false`、`verification_status varchar(24) NOT NULL`、`source_id uuid NULL FK data_source`、`evidence_url text NULL`、时间字段。
 
-- `name_type` 记录名称的来源/性质：official、regional_official、community、historical、transliteration、fan_translation、series_inherited 等；它不决定名称是否为 GCDB 标准名称。`series_inherited` 表示 GCDB 根据所属系列的官方中文名称为该 Game 确定标准名称，不代表该单作发行时已有官方中文译名。
-- `inherited_from_series_name_id` 可空，外键指向作为命名依据的 `series_name.id`；仅当 `name_type=series_inherited` 时必填，其他类型必须为空。该字段只用于 GameName，不用于 SeriesName。
+- `name_type` 记录名称的来源/性质：official、regional_official、community、historical、transliteration、fan_translation、gcdb_standardized 等；它不决定名称是否为 GCDB 标准名称。`name_assignment_method` 单独记录名称确定方式，例如 direct_source、series_inherited、gcdb_rule，避免把外部名称性质与 GCDB 的命名方法混为一谈。
+- 当 GameName 依据系列官方中文名称继承时，`name_assignment_method=series_inherited`，`name_type=gcdb_standardized`；这表示 GCDB 采用了系列名称作为该 Game 的标准命名依据，不代表该单作发行时已有官方中文译名。
+- `inherited_from_series_name_id` 可空，外键指向作为命名依据的 `series_name.id`；仅当 `name_assignment_method=series_inherited` 时必填，其他情况必须为空。该字段只用于 GameName，不用于 SeriesName。
 - 系列官方译名继承规则：当 Game 没有可核实的该文字体系官方中文译名，而其明确所属的 Series 已有可靠证据支持的官方中文标准名称时，可将系列名称作为该 Game 中文标准名称的命名基础。单作有独立副标题或作品专属名称时必须保留，不得将所有成员作品直接命名为系列名称本身。
 - 继承只适用于明确的 GameSeries 关系。一个 Game 关联多个 Series 时，必须由编辑者确认继承来源；分支系列优先使用其自身 SeriesName，不自动从主系列继承。若后来确认单作自身的官方中文译名，应以单作译名为准；原继承名称如仍有实际使用价值，可转为中文别名。
 - 系列名称变更不得静默批量覆盖成员 GameName；应查询 `inherited_from_series_name_id` 找出受影响记录，逐项评估并生成修订历史。
 - `verification_status`：unverified、source_declared、verified、rejected。
 - `origin_region_id` 表示名称来源地区或原始适用市场，不代表该名称只能在该地区使用。
-- `inherited_from_series_name_id` 与 `name_type` 必须一致：`series_inherited` 时非空，否则为空；建议通过 CHECK 约束或应用层校验落实。该外键使用 RESTRICT，避免删除仍被 GameName 引用的系列名称。
+- `inherited_from_series_name_id` 与 `name_assignment_method` 必须一致：`series_inherited` 时非空，否则为空；建议通过 CHECK 约束或应用层校验落实。该外键使用 RESTRICT，避免删除仍被 GameName 引用的系列名称。
 - 对中文名称，`is_preferred=true` 表示 GCDB 中文标准名称；每个 Game 的每种中文文字体系（script_code）最多一个，不因 zh-CN、zh-TW 等地区语言标签不同而重复设置；同一文字体系下其他地区的官方译名作为 regional_official 中文别名保存。标准名称优先采用有可靠证据的官方中文译名；没有官方中文译名时，再依据项目命名规则和可核验资料确定。
 - 除中文标准名称以外的所有中文译名统一作为中文别名，一个游戏可以有多个中文别名，不限制同一语言、文字体系或地区。中文别名均参与站内搜索和详情页名称展示，但默认列表及详情页标题展示标准名称。
 - 不同地区存在不同官方中文译名时，选定一个作为 GCDB 默认标准名称；其他地区官方译名仍作为中文别名保存，并通过 `name_type=regional_official`、`origin_region_id`、来源及证据保留其官方性质和地区信息。
