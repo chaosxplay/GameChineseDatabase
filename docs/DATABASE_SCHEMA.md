@@ -93,7 +93,7 @@
 - 不同地区存在不同官方中文译名时，选定一个作为 GCDB 默认标准名称；其他地区官方译名仍作为中文别名保存，并通过 `name_type=regional_official`、`origin_region_id`、来源及证据保留其官方性质和地区信息。
 - 因此，中文别名的角色与名称的来源/性质是两个维度：某个名称可以是“中文别名”，同时具有官方地区译名、民间译名或历史译名等来源性质。别名不会自动取代标准名称。
 - 同一 Game、语言、文字体系、名称角色和规范化名称应防止重复。名称在不同地区的实际使用范围通过 GameNameUsage 记录，不为每个地区重复创建相同名称。
-- 使用部分唯一索引保证每个 Game + language_code + script_code 最多一个默认标准名称。
+- 中文标准名称使用部分唯一索引按 `(game_id, script_code)` 限制：每个 Game 的 Hans 和 Hant 各最多一个标准名称，不因 `zh-CN`、`zh-TW` 等地区语言标签不同而重复设置；同一文字体系下其他地区的官方译名作为 `regional_official` 中文别名保存。非中文名称仍按 `(game_id, language_code, script_code)` 限制首选名称。
 - `normalized_name` 只用于搜索，不得覆盖原始 `name`。
 
 ### 3.2.1 `game_name_usage`
@@ -266,7 +266,7 @@ usage_status 至少区分 pending_review、allowed、restricted、prohibited、u
 1. 所有外键建立索引，特别是 GameName、GameRelease、ROMRecord、CompatibilityMapping 的反向查询。
 2. `game_name(normalized_name)`、`rom_name(normalized_name)` 建立适合大小写/规范化查询的索引；可评估 PostgreSQL trigram。
 3. `game_name_usage(game_name_id, region_id)` 建立索引；按地区筛选别名时使用该关联表。
-4. 每个 Game + 语言 + 文字体系最多一个默认首选名称。
+4. 中文标准名称按 Game + 文字体系唯一（Hans、Hant 各最多一个）；非中文首选名称按 Game + 语言 + 文字体系唯一。
 5. 每个 ROMRecord 最多一个 GCDB 首选规范名称。
 6. `arcade_rom_set(dat_definition_id, short_name)` 唯一。
 7. Parent Set 不得指向自身，且必须属于相同 DAT 定义。
