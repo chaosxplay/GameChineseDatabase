@@ -100,7 +100,9 @@
 - 因此，中文别名的角色与名称的来源/性质是两个维度：某个名称可以是“中文别名”，同时具有官方地区译名、民间译名或历史译名等来源性质。别名不会自动取代标准名称。
 - 同一 Game、语言/文字体系下，相同 `normalized_name` 只保留一条 `game_name` 记录，不因 `name_type`、`is_preferred`、来源或地区不同而重复创建；同一名称在不同地区的使用情况通过 GameNameUsage 记录，多个独立来源证据通过 SourceAssertion 记录。
 - 中文标准名称使用部分唯一索引按 `(game_id, script_code)` 限制：每个 Game 的 Hans 和 Hant 各最多一个标准名称，不因 `zh-CN`、`zh-TW` 等地区语言标签不同而重复设置；同一文字体系下其他地区的官方译名作为 `regional_official` 中文别名保存。非中文名称仍按 `(game_id, language_code, script_code)` 限制首选名称。
-- `normalized_name` 只用于搜索，不得覆盖原始 `name`。
+- `normalized_name` 只用于搜索，不得覆盖原始 `name`；其规范化过程必须保留 script_code 所表达的文字体系，不得将简繁转换结果作为跨脚本名称去重键。
+- 简繁转换变体属于搜索派生值，可在查询时生成或由可重建的搜索索引保存；必须能追溯到原始 GameName/SeriesName 和转换方式，不得写回 `name`、`normalized_name` 或改变名称实体身份。
+- 搜索索引应分别覆盖原始名称、同脚本规范化名称及跨脚本转换候选；搜索结果需要保留匹配类型和命中的原始名称记录。地区使用记录用于候选排序或用户主动筛选，不作为名称唯一约束。
 
 ### 3.2.1 `game_name_usage`
 
@@ -306,6 +308,18 @@ usage_status 至少区分 pending_review、allowed、restricted、prohibited、u
 11. GameRelation 禁止自关联，并对 source_game_id、target_game_id 建立索引。
 12. ContributionComment 按 suggestion_id、created_at 建立索引；AuditLog 按 target_type、target_id、created_at 及 actor_id 建立索引。
 13. 对高频搜索字段建立组合索引前，先用实际查询和数据量验证，不提前过度索引。
+
+### 8.1 搜索匹配与结果排序规则
+
+搜索候选按以下层级产生：原文精确匹配、同文字体系规范化匹配、跨文字体系转换匹配、同文字体系模糊匹配、跨文字体系模糊匹配。跨脚本转换只扩展召回，不覆盖原始名称或文字体系，不参与名称去重和实体合并。
+
+同一匹配层级内，可综合名称角色、名称来源性质、核验状态、证据可靠程度、地区使用记录及普及程度排序。用户明确选择地区时，相关地区使用记录提高候选优先级；未选择地区时不得根据 IP 或推测所在地排除其他候选。默认显示名称仍遵循 Hans 优先，但该规则不改变匹配层级，也不隐藏 Hant 名称。
+
+结果必须区分 Game 与 Series，展示命中的名称及匹配方式。SeriesName 不自动成为成员 Game 的 GameName；系列继承名称应标记继承来源。系列和成员游戏名称相同时，保留独立结果，不合并实体。
+
+验收样本至少包括：简体“快打旋风”与繁体“快打旋風”对应不同系列的地区歧义；“魂斗罗”同时命中 Series 与初代 Game；“太空战士”作为系列历史别名不得自动传播到成员 Game；“洛克人”同时命中 Series 与系列继承名称的 Game。
+
+上述规则定义匹配层级和语义，不预设固定权重分值。PostgreSQL 全文检索、trigram 和派生转换索引应依据真实数据量、查询日志及性能测试选择。
 
 ## 9. 删除、合并与保留策略
 
