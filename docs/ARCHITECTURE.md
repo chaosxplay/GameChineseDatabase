@@ -4,6 +4,8 @@
 
 GCDB 采用模块化单体，优先保证资料模型清晰、社区编辑可靠、搜索体验良好和维护成本可控。数据库只服务于 GCDB 网站自身。ROM 命名和模拟器兼容映射作为站内规范化资料维护，不扩展为 ROM 分发或模拟器集成服务。
 
+数据库逻辑模型和 PostgreSQL 表结构分别见 [DATA_MODEL.md](DATA_MODEL.md) 与 [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)。
+
 ## 2. 技术选型建议
 
 | 层次 | 建议技术 | 说明 |
@@ -20,18 +22,19 @@ GCDB 采用模块化单体，优先保证资料模型清晰、社区编辑可靠
 ## 3. 后端模块
 
 - accounts：用户、认证、角色和权限。
-- games：游戏本体和简介。
+- games：游戏本体和多语言简介。
 - names：多语言名称、别名和历史名称。
 - releases：平台、地区和发行版本。
 - taxonomy：平台、类型、地区和语言字典。
 - companies：开发商、发行商及必要人员资料。
-- rom_catalog：规范 ROM 名称、原始名称、街机 Set 标识及其游戏/发行版本关联；不存储或分发 ROM 文件。
-- compatibility：模拟器/核心、版本、DAT、ROM Set、Parent/Clone 和 BIOS 依赖映射。
+- rom_catalog：普通 ROM 规范名称、原始名称和校验值；不存储或分发 ROM 文件。
+- arcade_catalog：街机机器、ROM Set、Parent/Clone、BIOS 和设备依赖。
+- compatibility：模拟器/核心版本、DAT 和兼容映射。
 - media：少量封面、截图及授权元数据。
-- sources：资料来源、来源记录和证据。
+- sources：资料来源、来源记录和字段级证据。
 - contributions：修改建议、纠错、审核和修订历史。
 - search：网站搜索。
-- notifications：admin 和社区通知。
+- notifications：站内通知。
 
 ## 4. 主要业务流程
 
@@ -51,8 +54,8 @@ ROM 命名和兼容资料另按 GRNS、GARIS 及兼容映射规则校验，记�
 
 ## 5. 数据一致性
 
-- Game、GameName、GameRelease 等实体使用稳定内部 ID。
-- ROM 规范名称与原始文件名分开保存。
+- Game、GameName、GameRelease 等实体使用稳定 UUID 内部 ID。
+- ROM 规范名称与原始名称分开保存。
 - 街机 Set 映射带有模拟器/核心名称、版本和 DAT 版本或来源。
 - 使用外键、唯一约束和事务维护关系。
 - 并发编辑采用版本号或乐观锁。
