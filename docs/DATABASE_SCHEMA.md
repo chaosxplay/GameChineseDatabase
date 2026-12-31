@@ -216,7 +216,7 @@ usage_status 至少区分 pending_review、allowed、restricted、prohibited、u
 
 字段：`id uuid PK`、`target_type varchar(40)`、`target_id uuid`、`field_name varchar(80)`、`current_value jsonb NULL`、`proposed_value jsonb`、`reason text`、`source_id uuid NULL FK data_source`、`evidence_url text NULL`、`submitted_by_id`、`status varchar(24)`、`reviewed_by_id NULL`、`reviewed_at timestamptz NULL`、`review_note text NULL`、`created_at timestamptz`、`updated_at timestamptz`。
 
-状态：pending、discussion、accepted、rejected、duplicate、 unverifiable。建议关联讨论记录和被采纳的 EditRevision。
+状态：pending、discussion、accepted、rejected、duplicate、unverifiable。建议关联讨论记录和被采纳的 EditRevision。
 
 ### 7.2 `edit_revision`
 
