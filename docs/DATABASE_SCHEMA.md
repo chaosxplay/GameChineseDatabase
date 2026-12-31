@@ -88,7 +88,7 @@
 - `name_type` 记录名称的来源/性质：official、regional_official、community、historical、transliteration、fan_translation 等；它不决定名称是否为 GCDB 标准名称。
 - `verification_status`：unverified、source_declared、verified、rejected。
 - `origin_region_id` 表示名称来源地区或原始适用市场，不代表该名称只能在该地区使用。
-- 对中文名称，`is_preferred=true` 表示 GCDB 中文标准名称；每个 Game + language_code + script_code 最多一个。标准名称优先采用有可靠证据的官方中文译名；没有官方中文译名时，再依据项目命名规则和可核验资料确定。
+- 对中文名称，`is_preferred=true` 表示 GCDB 中文标准名称；每个 Game 的每种中文文字体系（script_code）最多一个，不因 zh-CN、zh-TW 等地区语言标签不同而重复设置；同一文字体系下其他地区的官方译名作为 regional_official 中文别名保存。标准名称优先采用有可靠证据的官方中文译名；没有官方中文译名时，再依据项目命名规则和可核验资料确定。
 - 除中文标准名称以外的所有中文译名统一作为中文别名，一个游戏可以有多个中文别名，不限制同一语言、文字体系或地区。中文别名均参与站内搜索和详情页名称展示，但默认列表及详情页标题展示标准名称。
 - 不同地区存在不同官方中文译名时，选定一个作为 GCDB 默认标准名称；其他地区官方译名仍作为中文别名保存，并通过 `name_type=regional_official`、`origin_region_id`、来源及证据保留其官方性质和地区信息。
 - 因此，中文别名的角色与名称的来源/性质是两个维度：某个名称可以是“中文别名”，同时具有官方地区译名、民间译名或历史译名等来源性质。别名不会自动取代标准名称。
