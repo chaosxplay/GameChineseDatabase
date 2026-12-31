@@ -83,13 +83,26 @@
 
 ### 3.2 `game_name`
 
-字段：`id uuid PK`、`game_id uuid FK game`、`language_code varchar(20) FK language`、`region_id uuid NULL FK region`、`name text NOT NULL`、`normalized_name text NOT NULL`、`name_type varchar(30) NOT NULL`、`is_preferred boolean NOT NULL DEFAULT false`、`verification_status varchar(24) NOT NULL`、`source_id uuid NULL FK data_source`、`evidence_url text NULL`、时间字段。
+字段：`id uuid PK`、`game_id uuid FK game`、`language_code varchar(20) FK language`、`script_code varchar(12) NULL`、`origin_region_id uuid NULL FK region`、`name text NOT NULL`、`normalized_name text NOT NULL`、`name_type varchar(30) NOT NULL`、`is_preferred boolean NOT NULL DEFAULT false`、`verification_status varchar(24) NOT NULL`、`source_id uuid NULL FK data_source`、`evidence_url text NULL`、时间字段。
 
 - `name_type`：official、regional_official、community、alias、historical、transliteration、fan_translation。
 - `verification_status`：unverified、source_declared、verified、rejected。
-- 同一 Game、语言、地区、名称类型和规范化名称应防止重复。
-- 使用部分唯一索引保证每个 Game + language_code 最多一个首选名称；若产品决定按地区分别设置首选名称，则索引应改为 Game + language_code + region_id。
+- `origin_region_id` 表示名称来源地区或原始适用市场，不代表该名称只能在该地区使用。
+- 同一 Game 可以有多个相同语言和文字体系的名称。例如“怒之铁拳”作为 zh-CN 首选名称，同时保留“格斗三人组”这一大陆常见别名。别名不是另一种语言，也不能因已有首选名称而被丢弃。
+- alias 或 community 名称通常不设为首选名称；它们参与站内搜索和详情页名称展示，但不会自动替换首选名称。
+- 同一 Game、语言、文字体系、名称类型和规范化名称应防止重复。名称在不同地区的使用范围通过 GameNameUsage 记录，不为每个地区重复创建相同名称。
+- 使用部分唯一索引保证每个 Game + language_code + script_code 最多一个默认首选名称；地区化首选展示如有需要，另行设计。
 - `normalized_name` 只用于搜索，不得覆盖原始 `name`。
+
+### 3.2.1 `game_name_usage`
+
+一个名称可在多个地区、社群或历史时期使用；名称本身与使用范围分开建模。建议字段：`id uuid PK`、`game_name_id uuid FK game_name`、`region_id uuid NULL FK region`、`usage_type varchar(24) NOT NULL`、`prevalence varchar(24) NOT NULL`、`valid_from date NULL`、`valid_to date NULL`、`usage_note text NULL`、`source_id uuid NULL FK data_source`、`evidence_url text NULL`、`verification_status varchar(24) NOT NULL`、时间字段。
+
+- `usage_type`：official_market、community、media、historical、other。
+- `prevalence`：widespread、common、limited、uncertain。
+- `region_id` 为空表示地区未限定或尚未确认，不代表全球通用。
+- 一个 GameName 可关联多条 GameNameUsage，记录不同地区的普及程度、使用时期和证据。
+- 例如“格斗三人组”作为 zh-CN alias，可通过 GameNameUsage 记录其在中国大陆（CN）的 community 使用情况；普及程度应根据多项证据评估，不能仅凭单条来源自动认定为 widespread。
 
 ### 3.3 `game_description`
 
@@ -119,7 +132,7 @@
 
 `role` 至少区分 developer、publisher；如需发行版本级别署名，优先使用 `game_release_company`。
 
-## 4. ROM 识别资料
+## 13. ROM 识别资料
 
 ### 4.1 `rom_record`
 
@@ -249,8 +262,8 @@ usage_status 至少区分 pending_review、allowed、restricted、prohibited、u
 ## 8. 关键索引与约束清单
 
 1. 所有外键建立索引，特别是 GameName、GameRelease、ROMRecord、CompatibilityMapping 的反向查询。
-2. `game_name(normalized_name)`、`rom_name(normalized_name)` 建立适合大小写/规范化查询的索引；可评估 PostgreSQL trigram。
-3. 每个 Game + 语言最多一个首选名称（若按地区首选，则包含 region_id）。
+2. `game_name(normalized_name)`、`rom_name(normalized_name)` 建立适合大小写/规范化查询的索引；可评估 PostgreSQL trigram。\n3. `game_name_usage(game_name_id, region_id)` 建立索引；按地区筛选别名时使用该关联表。
+4. 每个 Game + 语言 + 文字体系最多一个默认首选名称。
 4. 每个 ROMRecord 最多一个 GCDB 首选规范名称。
 5. `arcade_rom_set(dat_definition_id, short_name)` 唯一。
 6. Parent Set 不得指向自身，且必须属于相同 DAT 定义。
