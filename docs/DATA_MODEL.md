@@ -1,83 +1,117 @@
 # GCDB 数据模型（初步设计）
 
+- 状态：Draft
+- PostgreSQL 具体表结构见 [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)。
+
 ## 1. 设计目标
 
 数据模型服务于中文游戏资料整理、规范化、网站检索和社区共同维护。模型以游戏文本资料为中心，并保留 ROM 命名识别和模拟器兼容映射所需的元数据；不围绕 ROM 文件托管、刮削匹配或第三方数据分发设计。
 
-核心实体：Game、GameName、GameRelease、Platform、Genre、Company、ROMRecord、ROMName、ROMHash（按需）、CompatibilityMapping、GameMedia、DataSource、SourceAssertion、EditSuggestion、EditRevision。
+核心实体分为六组：
 
-## 2. 核心实体职责
+1. 游戏资料：Game、GameName、GameDescription、GameRelease。
+2. 分类和厂商：Platform、Region、Language、Genre、Company 及关联表。
+3. 普通 ROM 识别：ROMRecord、ROMName、ROMHash。
+4. 街机识别：Emulator、EmulatorVersion、DatDefinition、ArcadeMachine、ArcadeRomSet、ArcadeSetDependency。
+5. 兼容与媒体：CompatibilityMapping、GameMedia。
+6. 来源和社区：DataSource、SourceAssertion、EditSuggestion、EditRevision。
 
-| 实体 | 主要职责 |
-|---|---|
-| Game | 游戏本体 |
-| GameName | 多语言名称、别名和历史名称 |
-| GameRelease | 平台、地区、发行日期、版本信息 |
-| Platform / Genre | 平台和类型字典 |
-| Company / GameCompany | 公司及其开发、发行关系 |
-| ROMRecord | ROM 识别元数据，不保存 ROM 文件 |
-| ROMName | 原始名称、GRNS 规范名、来源名称、街机 Set 短名称 |
-| ROMHash（按需） | CRC32、MD5、SHA-1、SHA-256 等识别校验值 |
-| CompatibilityMapping | 模拟器/核心版本、DAT、ROM Set、Parent/Clone 和 BIOS 依赖映射 |
-| GameMedia | 少量封面和游戏截图 |
-| DataSource / SourceAssertion | 资料来源和字段级证据 |
-| EditSuggestion / EditRevision | 社区修改建议、纠错和正式修订历史 |
+## 2. 身份与关系
 
-## 3. 身份关系
+- Game 使用稳定、永久的 UUID 内部 ID，不使用标题或第三方 ID 作为主键。
+- 一个 Game 可以有多个 GameName、GameDescription 和 GameRelease。
+- 一个 GameRelease 对应明确的平台，可关联零个或多个 ROMRecord。
+- 一个 ROMRecord 可有多个名称和校验值。
+- 街机 Game、ArcadeMachine 和 ArcadeRomSet 是不同层次：一个 Game 可以关联多个机器条目；一个机器条目可对应不同 DAT 命名空间下的多个 Set。
+- CompatibilityMapping 必须绑定明确的模拟器/核心版本或 DAT 依据。
+- Game、发行版本、ROM 识别记录和街机 Set 的 ID 相互独立。
 
-一个 Game 可以有多个名称和发行版本。一个发行版本可以关联零个或多个 ROM 识别记录。一个 ROM 记录可以有多个名称、校验值和兼容映射。不同平台或地区的发行信息分别记录，但不因平台不同就自动创建不同游戏本体。
+## 3. Game 与多语言名称
 
-## 4. Game 与 GameName
+Game 表示游戏本体，不绑定单一平台。多语言名称放入 GameName：
 
-Game 使用稳定、永久的内部 ID，不使用标题或第三方 ID 作为主键。
+- game_id
+- language_code（如 zh-CN、zh-TW、en、ja）
+- region_id（可空）
+- name、normalized_name
+- name_type
+- is_preferred
+- verification_status
+- source_id、evidence_url
 
-GameName 建议字段：game_id、language_code（如 zh-CN、zh-TW、en、ja）、region_id、name、normalized_name、name_type、is_preferred、source_id、evidence_url、verification_status、created_at、updated_at。
+名称类型至少区分 official、regional_official、community、alias、historical、transliteration、fan_translation。简体中文和繁体中文独立维护。每个 Game 在规定的语言/地区范围内最多有一个首选名称；首选名称是展示策略，不删除其他有效名称。
 
-名称类型至少区分 official、regional_official、community、alias、historical、transliteration、fan_translation。简体中文和繁体中文独立维护。
+多语言简介独立放在 GameDescription，避免将不同语言的简介混在 Game 单一字段中。
 
-## 5. GameRelease
+## 4. GameRelease、平台与厂商
 
-建议字段：game_id、platform_id、region_id、release_date、release_year、edition、version、release_title、catalog_number/product_code、source_id。
+GameRelease 表示游戏在特定平台、地区和发行版本下的发行资料，包含平台、地区、发行日期/年份、版本、Edition、产品编号等字段。
 
-移植版、重制版和复刻版应根据作品身份和资料语义判断是否独立建档，并通过游戏关系关联。
+平台和地区使用独立字典。开发商和发行商统一使用 Company 实体，通过 GameCompany 或 GameReleaseCompany 关联，并用 role 区分 developer、publisher。游戏类型通过 GameGenre 多对多关联。
 
-## 6. ROMRecord、ROMName 与 ROMHash
+移植版、重制版、复刻版和合集应根据作品身份及发行事实判断是否独立建档，并通过明确的游戏关系扩展模型关联；不能仅凭标题相似自动合并。
 
-ROMRecord 是识别资料，不是文件存储对象。建议字段：id、game_release_id、platform_id、rom_kind（general、disc、arcade_set、bios 等）、region_id、revision、standard_id（GRNS、GARIS 等）、standard_version、verification_status、source_id。
+## 5. 普通 ROM：ROMRecord、ROMName 与 ROMHash
 
-ROMName 建议字段：rom_record_id、name、name_type（original、gcdb_standard、no_intro、redump、mame_set、fbneo_set、alias）、language_code、is_preferred、source_id、evidence_url。
+ROMRecord 是识别资料，不是文件存储对象。建议记录：
 
-普通 ROM 的 GCDB 规范名称遵循 GRNS，使用英文且与界面语言无关。街机 ROM 按 GARIS 识别，保留模拟器/核心要求的 Set 短名称，不强制套用普通 ROM 命名规则。
+- game_release_id（可空，待确认时不强行关联）
+- platform_id
+- rom_kind（cartridge、disc、multi_file、bios、other）
+- region_id、revision、edition
+- standard_code、standard_version
+- verification_status
 
-ROMHash（按需）保存 CRC32、MD5、SHA-1、SHA-256 等校验值及来源、适用文件范围和核验状态。Hash 不放入普通文件名，也不作为游戏本体 ID。
+普通 ROM 的 GCDB 规范名称遵循 GRNS，使用英文且与界面语言无关。ROMName 保存原始名称、GCDB 规范名称、No-Intro/Redump 等来源名称，名称类型区分 original、gcdb_standard、no_intro、redump、alias。
+
+街机 Set 名称不混入普通 ROMName，而由 ArcadeRomSet 单独管理。
+
+ROMHash（按需）保存 CRC32、MD5、SHA-1、SHA-256 等校验值及来源、适用文件范围和核验状态。Hash 不放入文件名，也不作为游戏、发行或 ROM 记录的主键。
+
+## 6. 街机识别：GARIS
+
+街机资料至少区分：
+
+- Game：面向用户的游戏本体。
+- ArcadeMachine：模拟器定义的机器/游戏条目。
+- ArcadeRomSet：特定模拟器/核心及 DAT 版本下的 ROM Set。
+- ArcadeSetDependency：BIOS、设备或共享 ROM 等依赖关系。
+
+MAME、FBNeo 等分别使用独立 Emulator 和 DatDefinition 命名空间。Set 短名称逐字保存，唯一性限定在对应 DAT 定义内。Parent/Clone 关系不得跨 DAT 直接复用；BIOS 和设备依赖应结构化记录。
+
+GARIS 不强制街机 ROM 使用 GRNS 普通 ROM 命名规则。
 
 ## 7. CompatibilityMapping
 
-建议字段：rom_record_id（可空）、platform_id、emulator_name、core_name、emulator_version/core_version、dat_name、dat_version、dat_source、set_name、parent_set_name、clone_of、bios_dependencies（结构化关联）、compatibility_status、notes、source_id。
+兼容映射可指向普通 ROMRecord 或街机 ArcadeRomSet，且每条记录只能指向其中一种目标。映射至少记录：
 
-映射必须限定适用的模拟器/核心及版本或 DAT 来源。MAME 与 FBNeo 的 Set 名称、依赖和版本可能不同，不能把一个来源的映射视为所有模拟器通用。
+- 目标 ROM/Set；
+- EmulatorVersion；
+- DAT 定义（适用时）；
+- compatibility_status；
+- 版本适用范围；
+- 来源、证据和核验时间。
+
+兼容状态：confirmed、source_declared、deprecated、unknown、conflict。兼容结论必须限定具体模拟器/核心及版本或 DAT，不能将单一版本结论推广到所有版本。
 
 ## 8. GameMedia
 
-首期只支持少量封面和游戏截图。建议字段：game_id 或 release_id、media_type（cover、screenshot）、storage_key、source_name、source_url、rights_status、credit、created_at。保留来源和授权信息，支持隐藏、替换及版权投诉下架。
+首期只考虑少量封面和游戏截图。媒体记录包含 Game 或 GameRelease 关联、媒体类型、存储键、来源、来源 URL、权利状态、署名和可见状态。GameMedia 不代表可以任意复制第三方图片；每张图片均需核实来源许可。
 
-## 9. 来源与冲突
+## 9. 来源与字段证据
 
-同一字段可能存在多个来源值。保留来源断言和证据，再根据可靠性、时效和人工确认决定展示值。No-Intro、Redump、MAME、FBNeo 等仅作为名称、校验或兼容关系参考来源，不作为内部主键或唯一规范。
+DataSource 记录来源名称、地址、条款/许可证、许可状态和署名要求。SourceAssertion 保存字段级来源值、来源记录 ID、URL、版本、获取时间和核验状态。
+
+来源原始值与 GCDB 当前正式展示值分开保存。多个来源发生冲突时保留各自证据，经过规则校验或人工确认后再确定展示值。
 
 ## 10. 社区编辑与历史
 
-EditSuggestion 记录目标对象、字段、当前值、建议值、原因、证据、提交者、状态和处理意见。EditRevision 记录对象、字段、修改前后值、修改者、时间、原因、来源及关联建议/审核记录。
+EditSuggestion 记录目标对象、字段、当前值、建议值、原因、证据、提交者、状态和处理意见。EditRevision 记录正式修改的前后值、修改者、时间、原因、来源及关联建议。
 
-ROM 规范名称、Hash、Set 映射和 BIOS 依赖的修改同样纳入贡献审核和历史。并发编辑采用版本号或乐观锁。
+每次正式修改都保留历史；回滚生成新的反向修订，不删除旧记录。高风险操作包括 Game 合并/拆分、平台归属调整、发行版本拆分/合并、首选名称争议性变更、标准版本变更，以及街机 Set、Parent/Clone、BIOS 依赖和兼容范围重大调整。
 
-## 11. 待进一步确定
+多态目标字段需要应用层校验；关键业务关系仍应使用明确外键。关键可编辑实体使用 row_version 或乐观锁处理并发。
 
-- Game、GameRelease、ROMRecord ID 格式。
-- 语言、地区、平台和类型字典。
-- Game 与 GameRelease 的边界及特殊发行案例。
-- GRNS/GARIS 字段定义和版本管理。
-- 普通 ROM、光盘、多文件游戏和街机 Set 的记录粒度。
-- Hash 的采集、核验和授权边界。
-- 模拟器/核心、DAT、Parent/Clone 和 BIOS 依赖结构。
-- 社区字段权限、审核策略和历史保留规则。
+## 11. 进一步细化
+
+具体字段类型、外键、唯一约束、索引、状态值、删除/合并策略和实施顺序，以 [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) 为当前设计基线。该 Schema 仍为草案，需经过真实游戏、发行、普通 ROM 和街机 DAT 样本验证后才能转化为正式 Django Model 和数据库迁移。
