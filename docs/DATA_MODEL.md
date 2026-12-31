@@ -7,19 +7,22 @@
 
 数据模型服务于中文游戏资料整理、规范化、网站检索和社区共同维护。模型以游戏文本资料为中心，并保留 ROM 命名识别和模拟器兼容映射所需的元数据；不围绕 ROM 文件托管、刮削匹配或第三方数据分发设计。
 
-核心实体分为六组：
+核心实体分为七组：
 
-1. 游戏资料：Game、GameName、GameNameUsage、GameDescription、GameRelease。
+1. 游戏与系列资料：Game、GameName、GameNameUsage、Series、SeriesName、SeriesNameUsage、GameSeries、GameDescription、GameRelease。
 2. 分类和厂商：Platform、Region、Language、Genre、Company 及关联表。
 3. 普通 ROM 识别：ROMRecord、ROMName、ROMHash。
 4. 街机识别：Emulator、EmulatorVersion、DatDefinition、ArcadeMachine、ArcadeRomSet、ArcadeSetDependency。
 5. 兼容与媒体：CompatibilityMapping、GameMedia。
-6. 来源和社区：DataSource、SourceAssertion、EditSuggestion、EditRevision。
+6. 来源与证据：DataSource、SourceAssertion。
+7. 社区：EditSuggestion、EditRevision。
 
 ## 2. 身份与关系
 
-- Game 使用稳定、永久的 UUID 内部 ID，不使用标题或第三方 ID 作为主键。
-- 一个 Game 可以有多个 GameName、GameDescription 和 GameRelease。
+- Game 和 Series 均使用稳定、永久的 UUID 内部 ID，不使用标题或第三方 ID 作为主键。
+- 一个 Game 可以有多个 GameName、GameDescription 和 GameRelease；一个 Series 可以有多个 SeriesName。
+- Game 与 Series 通过 GameSeries 关联，不把系列名称复制到每款成员游戏；一个 Game 可以按实际关系关联一个或多个 Series。
+- SeriesName/SeriesNameUsage 与 GameName/GameNameUsage 分开维护，即使系列名称与某款成员游戏的名称相同，也属于不同实体记录。
 - 一个 GameRelease 对应明确的平台，可关联零个或多个 ROMRecord。
 - 一个 ROMRecord 可有多个名称和校验值。
 - 街机 Game、ArcadeMachine 和 ArcadeRomSet 是不同层次：一个 Game 可以关联多个机器条目；一个机器条目可对应不同 DAT 命名空间下的多个 Set。
@@ -49,6 +52,25 @@ Game 表示游戏本体，不绑定单一平台。多语言名称放入 GameName
 - 简体中文和繁体中文分别维护标准名称；中文别名均参与站内搜索和详情页名称展示，但默认列表及详情页标题展示标准名称。
 
 GameNameUsage 单独记录名称的实际使用范围：地区、使用类型、普及程度、使用时期、备注及来源证据。一个别名可在多个地区使用，不必重复创建名称记录。普及程度可分 widespread、common、limited、uncertain，必须有可追溯证据；不能凭单条来源自动判定为广泛通用。
+
+### Series 与系列名称
+
+Series 表示游戏系列本身，与 Game（单款游戏）是不同实体。系列名称独立存入 SeriesName，字段和名称语义与 GameName 对齐：
+
+- series_id
+- language_code、script_code、origin_region_id
+- name、normalized_name、name_type、is_preferred
+- verification_status，以及来源/证据关联
+
+SeriesNameUsage 记录系列名称在不同地区、社群、媒体和历史时期的实际使用范围，字段语义与 GameNameUsage 对齐。系列标准名称、别名和地区官方名称遵循与 GameName 相同的规则，包括每种中文文字体系最多一个标准名称。
+
+GameSeries 负责关联 Game 与 Series，并可记录成员关系类型、系列内排序、备注和证据。系列名称不得复制到每款成员游戏；具体作品独有的译名也不得自动提升为系列名称。相同文字可以分别作为 SeriesName 和 GameName 存在，因为它们指向不同层级的实体。相同中文名称也可以属于不同 Series，不设置全局名称唯一约束。
+
+### 中文默认展示优先级
+
+GCDB 的默认中文展示遵循简体中文优先于繁体中文（Chinese Display Priority）：在未指定繁体显示偏好时，优先使用 Hans 简体中文标准名称；该文字体系没有标准名称时，再使用 Hant 繁体中文标准名称。此规则同时适用于 Game 和 Series 的列表、详情标题及搜索结果默认名称。
+
+该优先级只决定默认选择和排序，不改变 Hans/Hant 各自独立维护标准名称的规则，不删除或降级繁体名称，也不改变名称的官方性质。用户明确选择繁体中文时，应尊重其显示选择。英文、日文等其他语言名称不受此规则影响。
 
 多语言简介独立放在 GameDescription，避免将不同语言的简介混在 Game 单一字段中。
 
